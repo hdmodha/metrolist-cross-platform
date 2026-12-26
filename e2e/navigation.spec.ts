@@ -109,6 +109,21 @@ test.describe('navigation', () => {
     await expect(app.currentTitle).toHaveText(pick);
   });
 
+  test('Home: the grid shows the collections and the last songs, the shelf only earlier ones', async ({ app }) => {
+    const recent = songs('grid songs', 10);
+    await app.open({ storage: v2Storage({ liked: songs('liked grid', 2), recent }) });
+    const grid = app.main.locator('section', { has: app.page.getByRole('heading', { name: 'Recently played' }) });
+    // Downloads is empty, so it takes no tile: Liked Songs + 7 songs
+    await expect(grid.getByRole('link')).toHaveText(['Liked Songs']);
+    await expect.poll(() => app.titlesIn(grid)).toEqual(recent.slice(0, 7).map((t) => t.title));
+    const shelf = app.main.locator('section', { has: app.page.getByRole('heading', { name: 'Jump back in' }) });
+    await expect.poll(() => app.titlesIn(shelf)).toEqual(recent.slice(7).map((t) => t.title));
+    await app.songButtons(grid).nth(1).click();
+    await expect(app.currentTitle).toHaveText(recent[1].title);
+    await grid.getByRole('link', { name: 'Liked Songs' }).click();
+    await expect(app.heading).toHaveText('Liked Songs');
+  });
+
   test('an artist card opens Search with that artist', async ({ app }) => {
     await app.open();
     const artists = app.main.locator('section', { has: app.page.getByRole('heading', { name: 'Artists' }) });

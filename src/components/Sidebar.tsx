@@ -1,10 +1,10 @@
 import React from 'react';
-import { Download, Heart } from 'lucide-react';
 import { getTabMemory } from '../app/navigationMemory';
 import type { Route } from '../app/router';
 import { TAB_ROOTS, tabTarget } from '../app/tabMemory';
 import { countRender } from '../utils/renderProbe';
 import { MAIN_TABS } from './BottomNav';
+import { CollectionArt } from './CollectionArt';
 import { NavLink } from './NavLink';
 
 interface SidebarProps {
@@ -23,14 +23,14 @@ export const Sidebar = React.memo(function Sidebar({ route, likedCount, download
   countRender('Sidebar');
   const memory = getTabMemory();
   const shortcuts = [
-    { label: 'Liked Songs', to: { name: 'liked' } as Route, count: likedCount, icon: <Heart className="w-5 h-5 fill-current" /> },
-    { label: 'Downloads', to: { name: 'downloads' } as Route, count: downloadedCount, icon: <Download className="w-5 h-5" /> },
-  ];
+    { label: 'Liked Songs', kind: 'liked', count: likedCount },
+    { label: 'Downloads', kind: 'downloads', count: downloadedCount },
+  ] as const;
   return (
-    <aside className="hidden lg:flex fixed left-0 top-0 bottom-[var(--bar-h)] w-64 flex-col gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.5rem,env(safe-area-inset-left))] z-30">
-      <div className="rounded-xl bg-white/5 px-3 py-4">
+    <aside className="hidden lg:flex fixed left-0 top-0 bottom-[var(--bar-h)] w-72 flex-col gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pl-[max(0.5rem,env(safe-area-inset-left))] z-30">
+      <div className="rounded-lg bg-(--page) px-3 py-4">
         <div className="flex items-center gap-2 px-3 pb-4 text-white font-display font-extrabold text-lg tracking-tight">
-                    <span>Metrolist</span>
+          <span>Metrolist</span>
         </div>
         <nav aria-label="Main">
           <ul className="space-y-1">
@@ -56,25 +56,23 @@ export const Sidebar = React.memo(function Sidebar({ route, likedCount, download
           </ul>
         </nav>
       </div>
-      <div className="rounded-xl bg-white/5 p-2 flex-1 min-h-0">
+      <div className="rounded-lg bg-(--page) p-2 flex-1 min-h-0">
         <nav aria-label="Your Library">
           <ul className="space-y-1">
             {shortcuts.map((item) => {
-              const current = route.name === item.to.name;
+              const current = route.name === item.kind;
               return (
                 <li key={item.label}>
                   <NavLink
-                    to={item.to}
+                    to={{ name: item.kind }}
                     intent="tab"
                     current={current}
                     className={`flex items-center gap-3 p-2 rounded-xl ${current ? 'bg-white/8' : 'hover:bg-white/5'}`}
                   >
-                    <span aria-hidden="true" className="w-12 h-12 rounded-lg bg-white/8 text-white flex items-center justify-center shrink-0">
-                      {item.icon}
-                    </span>
+                    <CollectionArt kind={item.kind} className="w-12 h-12 rounded" />
                     <span className="min-w-0">
                       <span className={`block truncate text-[15px] font-semibold ${current ? 'text-emerald-400' : 'text-white'}`}>{item.label}</span>
-                      <span className="block truncate text-[13px] text-zinc-400">{songCount(item.count)}</span>
+                      <span className="block truncate text-[13px] text-zinc-400">Playlist · {songCount(item.count)}</span>
                     </span>
                   </NavLink>
                 </li>

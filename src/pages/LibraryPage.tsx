@@ -1,9 +1,9 @@
 import React from 'react';
-import { ChevronRight, Download, Heart, History } from 'lucide-react';
+import { History } from 'lucide-react';
 import { useAppActions } from '../app/AppActionsContext';
-import type { Route } from '../app/router';
 import { APP_VERSION } from '../appVersion';
 import type { MetrolistTrack } from '../data/track';
+import { CollectionArt, type CollectionKind } from '../components/CollectionArt';
 import { EmptyState } from '../components/EmptyState';
 import { NavLink } from '../components/NavLink';
 import { songCount } from '../components/Sidebar';
@@ -32,26 +32,23 @@ export const LibraryPage = React.memo(function LibraryPage({ likedCount, downloa
     pressTimer.current = null;
   };
   React.useEffect(() => cancelPress, []);
-  const entries: Array<{ label: string; to: Route; count: number; icon: React.ReactNode }> = [
-    { label: 'Liked Songs', to: { name: 'liked' }, count: likedCount, icon: <Heart className="w-7 h-7 fill-current" />, },
-    { label: 'Downloads', to: { name: 'downloads' }, count: downloadedCount, icon: <Download className="w-7 h-7" />, },
+  const entries: Array<{ label: string; kind: CollectionKind; count: number }> = [
+    { label: 'Liked Songs', kind: 'liked', count: likedCount },
+    { label: 'Downloads', kind: 'downloads', count: downloadedCount },
   ];
   return (
     <div className="space-y-8 short:space-y-6">
       <h1 className="text-[28px] short:text-2xl lg:text-[32px] font-bold tracking-tight text-white">Your Library</h1>
 
-      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:max-w-3xl">
+      <ul className="-mx-2 grid grid-cols-1 sm:grid-cols-2 gap-1 sm:gap-2">
         {entries.map((entry) => (
           <li key={entry.label}>
-            <NavLink to={entry.to} className="group flex items-center gap-4 rounded-xl bg-white/5 hover:bg-white/8 p-3">
-              <span aria-hidden="true" className="w-16 h-16 short:w-12 short:h-12 rounded-lg bg-white/8 text-white flex items-center justify-center shrink-0">
-                {entry.icon}
-              </span>
+            <NavLink to={{ name: entry.kind }} className="flex items-center gap-3 rounded-lg hover:bg-white/8 p-2">
+              <CollectionArt kind={entry.kind} className="w-16 h-16 short:w-12 short:h-12 rounded" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-base font-bold text-white">{entry.label}</span>
-                <span className="block text-sm text-zinc-400">{songCount(entry.count)}</span>
+                <span className="block truncate text-base font-semibold text-white">{entry.label}</span>
+                <span className="block text-sm text-zinc-400">Playlist · {songCount(entry.count)}</span>
               </span>
-              <ChevronRight className="w-5 h-5 text-zinc-400 group-hover:text-white shrink-0" aria-hidden="true" />
             </NavLink>
           </li>
         ))}

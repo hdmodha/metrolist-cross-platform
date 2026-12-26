@@ -210,7 +210,8 @@ test.describe('tabs remember where you were', () => {
   });
 
   test('Home keeps the horizontal offset of its shelves', async ({ app, page }) => {
-    await app.open({ storage: v2Storage({ recent: songs('shelf songs', 12) }) });
+    await app.open({ storage: v2Storage({ recent: [...songs('shelf songs', 12), ...songs('earlier songs', 8)] }) });
+    // The first 8 songs are tiles in the grid above; the shelf holds the 12 before them
     const shelf = page.locator('[data-scroll-memory="recent"]');
     await expect(app.songButtons(shelf)).toHaveCount(12);
     await shelf.evaluate((el) => {

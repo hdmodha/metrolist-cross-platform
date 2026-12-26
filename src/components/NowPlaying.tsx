@@ -198,7 +198,7 @@ export const NowPlaying = React.memo(function NowPlaying({
         <div key={track.id} className="fade-in absolute inset-0">
           <img src={artworkUrlForSize(track.coverUrl, 'small')} alt="" referrerPolicy="no-referrer" className="np-ambient" />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/30 via-zinc-950/75 to-zinc-950" />
+        <div className="absolute inset-0 bg-gradient-to-b from-zinc-950/35 via-zinc-950/55 to-zinc-950" />
       </div>
 
       <div className="relative flex-1 min-w-0 flex lg:gap-8 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:px-8">
@@ -215,7 +215,7 @@ export const NowPlaying = React.memo(function NowPlaying({
             <div className="min-w-0 text-center leading-tight">
               {playingFrom ? (
                 <>
-                  <div className="text-[11px] uppercase tracking-wider text-zinc-400">Playing from</div>
+                  <div className="text-[11px] uppercase tracking-wider text-zinc-300">Playing from</div>
                   <div className="truncate text-sm font-semibold text-white">{PLAY_SOURCE_LABELS[playingFrom]}</div>
                 </>
               ) : (
@@ -228,7 +228,7 @@ export const NowPlaying = React.memo(function NowPlaying({
           <div className="flex-1 min-h-0 flex flex-col short:flex-row short:items-center gap-6 short:gap-6 py-4 short:py-2">
             <div className="art-box flex-1 min-h-0 min-w-0 short:h-full flex items-center justify-center">
               <div className="art-square cover-art" data-playing={isPlaying}>
-                <Artwork src={track.coverUrl} size="large" eager className="w-full h-full rounded-xl shadow-2xl shadow-black/60" />
+                <Artwork src={track.coverUrl} size="large" eager className="w-full h-full rounded-lg shadow-2xl shadow-black/60" />
               </div>
             </div>
 
@@ -240,7 +240,7 @@ export const NowPlaying = React.memo(function NowPlaying({
                       {track.title}
                     </span>
                   </h2>
-                  <p className="truncate text-base short:text-sm text-zinc-400">
+                  <p className="truncate text-base short:text-sm text-zinc-300">
                     <span key={track.id} className="fade-in">
                       {track.artist}
                     </span>
@@ -272,7 +272,7 @@ export const NowPlaying = React.memo(function NowPlaying({
                 aria-expanded={queueOpen}
                 aria-controls={queueOpen ? queueId : undefined}
                 onClick={() => setQueueOpen((open) => !open)}
-                className="tap-target self-stretch flex items-center gap-3 rounded-xl bg-white/8 px-3 py-2.5 short:py-1.5 text-left cursor-pointer"
+                className="tap-target self-stretch flex items-center gap-3 rounded-lg bg-white/10 px-3 py-2.5 short:py-1.5 text-left cursor-pointer"
               >
                 <ListMusic className="w-5 h-5 shrink-0 text-zinc-400" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
