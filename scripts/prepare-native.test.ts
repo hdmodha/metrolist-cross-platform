@@ -10,11 +10,14 @@ import {
   ANDROID_RES_SOURCE,
   ANDROID_STYLES,
   IOS_ARTWORK,
+  IOS_PAGE,
+  IOS_WEB_DIR,
   PREPARED_MARKER,
   addBackgroundAudioMode,
   capacitorDefaultMainActivity,
   checkAndroidManifest,
   classifyMainActivity,
+  inlinePage,
   mainActivityPath,
   normalizeSource,
   planMainActivity,
@@ -139,6 +142,39 @@ describe('iOS Info.plist', () => {
   });
 });
 
+/** The shape of Vite's dist/index.html. */
+const INDEX_HTML = `<!doctype html>
+<html><head>
+    <link rel="preconnect" href="https://www.youtube.com" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+    <script type="module" crossorigin src="/assets/index-a.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-b.css">
+</head><body><div id="root"></div></body></html>
+`;
+const ASSETS: Record<string, string> = {
+  '/assets/index-a.js': 'const a = "$& </script> <!-- $1"; export {};',
+  '/assets/index-b.css': '@font-face{src:url(/assets/f.woff2) format("woff2")}',
+  '/assets/f.woff2': 'font',
+};
+
+describe('the iOS page', () => {
+  const read = (file: string) => Buffer.from(ASSETS[file]);
+
+  test('has script, styles and fonts inside and asks its own address for nothing', () => {
+    const page = inlinePage(INDEX_HTML, read);
+    assert.ok(page.includes('<script type="module">const a = "$& <\\/script> <\\!-- $1"; export {};</script>'));
+    assert.ok(page.includes(`<style>@font-face{src:url(data:font/woff2;base64,${Buffer.from('font').toString('base64')}) format("woff2")}</style>`));
+    assert.ok(page.includes('href="https://www.youtube.com"'));
+    assert.doesNotMatch(page, /(?:src|href)="\/|url\(\//);
+  });
+
+  test('stops when the build has another shape', () => {
+    assert.throws(() => inlinePage(INDEX_HTML.replace(/<script.*script>/, ''), read), /exactly one script/);
+    assert.throws(() => inlinePage(INDEX_HTML.replace('</head>', '<link rel="modulepreload" href="/assets/chunk-c.js"></head>'), read), /still refers to/);
+  });
+});
+
 describe('the CLI', () => {
   function project(): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'metrolist-native-'));
@@ -175,6 +211,8 @@ describe('the CLI', () => {
       fs.mkdirSync(path.join(dir, 'ios/App/App'), { recursive: true });
       fs.writeFileSync(path.join(dir, 'ios/App/App/Info.plist'), IOS_PLIST);
       stockArtwork(dir);
+      put(dir, `${IOS_WEB_DIR}/index.html`, INDEX_HTML);
+      for (const [file, text] of Object.entries(ASSETS)) put(dir, `${IOS_WEB_DIR}${file}`, text);
 
       assert.throws(() => cli(dir, '--check'), /Not prepared/);
       cli(dir);
@@ -187,6 +225,7 @@ describe('the CLI', () => {
       }
       for (const [source, targets] of Object.entries(IOS_ARTWORK)) for (const target of targets) same(source, target);
       assert.match(fs.readFileSync(path.join(dir, ANDROID_STYLES), 'utf8'), /metrolist_splash/);
+      assert.match(fs.readFileSync(path.join(dir, IOS_PAGE), 'utf8'), /<style>@font-face/);
       const again = cli(dir);
       assert.match(again, /is Metrolist's/);
       assert.match(again, /has UIBackgroundModes audio/);

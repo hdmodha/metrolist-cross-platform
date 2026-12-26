@@ -11,6 +11,9 @@
  *   a future Capacitor template change, or a hand edit, is never overwritten silently.
  * - iOS: adds `audio` to `UIBackgroundModes` in `ios/App/App/Info.plist` (without it iOS suspends
  *   the app, and its web view, when it leaves the foreground).
+ * - iOS: writes the app as one self-contained page (`metrolist-page.html`, scripts, styles and fonts
+ *   inlined) next to Capacitor's `index.html`. The plugin loads it as `https://localhost`: from Capacitor's
+ *   own `capacitor://localhost` YouTube refuses every video (error 153, see `AppPage.swift`).
  * - Both: copies the icon and launch-screen files that `npm run icons` drew (`native/android-app/res`,
  *   `native/ios-app`); on Android the launch theme is pointed at our launch screen. A stock file that is
  *   no longer where Capacitor's template had it stops the script (the app would show the stock icon).
@@ -39,6 +42,37 @@ export const IOS_ARTWORK = {
   'native/ios-app/AppIcon.png': [`${IOS_ASSETS}/AppIcon.appiconset/AppIcon-512@2x.png`],
   'native/ios-app/Splash.png': ['', '-1', '-2'].map((n) => `${IOS_ASSETS}/Splash.imageset/splash-2732x2732${n}.png`),
 };
+
+export const IOS_WEB_DIR = 'ios/App/App/public';
+export const IOS_PAGE = `${IOS_WEB_DIR}/metrolist-page.html`;
+
+/**
+ * The built `index.html` with its script, styles and fonts inside, so it needs no request to the page's
+ * own address. `readAsset('/assets/…')` returns a Buffer. Throws if a reference to a file is left.
+ */
+export function inlinePage(html, readAsset) {
+  const one = (pattern, what, replace) => {
+    if ([...html.matchAll(new RegExp(pattern, 'g'))].length !== 1) throw new Error(`index.html: expected exactly one ${what}`);
+    html = html.replace(pattern, (_, file) => replace(file));
+  };
+  // The manifest and icons are for browsers
+  html = html.replace(/ *<link rel="(?:manifest|icon|apple-touch-icon)"[^>]*>\n?/g, '');
+  one(/<link rel="stylesheet"[^>]* href="(\/assets\/[^"]+\.css)">/, 'stylesheet', (file) => {
+    const css = readAsset(file)
+      .toString('utf8')
+      .replace(/url\((\/assets\/[^)"']+\.woff2)\)/g, (_, font) => `url(data:font/woff2;base64,${readAsset(font).toString('base64')})`);
+    if (/<\/style/i.test(css)) throw new Error(`${file} contains </style`);
+    return `<style>${css}</style>`;
+  });
+  one(/<script type="module"[^>]* src="(\/assets\/[^"]+\.js)"><\/script>/, 'script', (file) => {
+    // Inside a script element these two would be read as HTML; in JavaScript strings the escapes mean the same
+    const js = readAsset(file).toString('utf8').replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+    return `<script type="module">${js}</script>`;
+  });
+  const left = html.match(/\/assets\/[\w.-]+/);
+  if (left) throw new Error(`the page still refers to ${left[0]}`);
+  return html;
+}
 
 /** Line endings and trailing whitespace do not matter when the generated file is compared. */
 export function normalizeSource(text) {
@@ -239,6 +273,19 @@ function run(root, { check }) {
       console.log(`iOS: added UIBackgroundModes audio to ${IOS_INFO_PLIST}`);
     }
     installArtwork(root, 'iOS', iosArtwork(), check, pending);
+
+    const web = path.join(root, IOS_WEB_DIR);
+    if (!fs.existsSync(path.join(web, 'index.html'))) throw new Error(`${IOS_WEB_DIR}/index.html is missing: run \`npx cap sync ios\``);
+    const page = inlinePage(fs.readFileSync(path.join(web, 'index.html'), 'utf8'), (file) => fs.readFileSync(path.join(web, file)));
+    const pagePath = path.join(root, IOS_PAGE);
+    if (fs.existsSync(pagePath) && fs.readFileSync(pagePath, 'utf8') === page) {
+      console.log(`iOS: ${IOS_PAGE} is up to date`);
+    } else if (check) {
+      pending.push(`iOS: ${IOS_PAGE} is missing or older than index.html`);
+    } else {
+      fs.writeFileSync(pagePath, page);
+      console.log(`iOS: wrote ${IOS_PAGE} (${Math.round(page.length / 1024)} KB)`);
+    }
   } else {
     console.log('iOS: no ios/ project, skipped');
   }
