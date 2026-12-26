@@ -1,0 +1,20 @@
+# Never copied into the image build: secrets, history, local builds
+.git
+.github
+.env*
+!.env.example
+**/*.pem
+**/*.p12
+**/*.keystore
+**/*.jks
+*.log
+node_modules
+dist
+dist-server
+dist-electron
+release
+android
+ios
+coverage
+test-results*
+playwright-report*
