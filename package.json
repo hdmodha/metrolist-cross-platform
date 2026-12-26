@@ -22,6 +22,7 @@
     "lint": "tsc --noEmit",
     "adblock:rules": "tsx scripts/generate-ad-block-rules.ts",
     "native:artifacts": "tsx scripts/generate-ad-block-rules.ts",
+    "icons": "node scripts/generate-icons.mjs",
     "native:prepare": "node scripts/prepare-native.mjs",
     "test": "tsx --test \"src/**/*.test.ts\" \"electron/**/*.test.ts\" \"native/*/src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "test:e2e": "playwright test",

@@ -400,6 +400,10 @@ jobs:
           # The dex files carry the WebView subclass and the app's MainActivity
           grep -a -q 'Lcom/metrolist/backgroundplayback/BackgroundPlaybackWebView;' "$out/classes.dex.bin" || fail "BackgroundPlaybackWebView is not in the dex files"
           grep -a -q 'Lcom/metrolist/music/MainActivity;' "$out/classes.dex.bin" || fail "MainActivity is not in the dex files"
+          # Metrolist's icon and launch screen (native:prepare), not Capacitor's stock ones
+          for drawable in metrolist_ic_launcher_foreground metrolist_ic_launcher_background metrolist_splash; do
+            grep -qE " drawable/$drawable( |\$)" "$out/resources.txt" || fail "drawable/$drawable is missing (stock icon?)"
+          done
           # Listeners install this APK: never debuggable
           if grep -q 'application-debuggable' "$out/badging.txt"; then fail "the APK is debuggable"; fi
           echo "Not debuggable"

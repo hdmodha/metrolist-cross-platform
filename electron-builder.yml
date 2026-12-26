@@ -6,7 +6,7 @@ copyright: Copyright © Metrolist contributors
 
 directories:
   output: release
-  buildResources: build # build/icon.png (1024 x 1024) → .icns / .ico, installer and exe icons
+  buildResources: build # build/icon.png → .ico, installer, exe and Linux icons; icon-mac.png → .icns (`npm run icons`)
 
 # Everything the app runs is bundled into dist/ (frontend) and dist-electron/main.cjs (main process with
 # the server), so no node_modules, sources or source maps are packaged.
@@ -30,6 +30,7 @@ publish: null
 
 mac:
   category: public.app-category.music
+  icon: build/icon-mac.png # with the margin macOS icons have
   target:
     - target: dmg
       arch: [universal] # one app for Apple Silicon and Intel
