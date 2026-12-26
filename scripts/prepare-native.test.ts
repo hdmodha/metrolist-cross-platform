@@ -170,7 +170,7 @@ describe('the iOS page', () => {
   });
 
   test('stops when the build has another shape', () => {
-    assert.throws(() => inlinePage(INDEX_HTML.replace(/<script.*script>/, ''), read), /exactly one script/);
+    assert.throws(() => inlinePage(INDEX_HTML.replace(' src="/assets/index-a.js"', ''), read), /exactly one script/);
     assert.throws(() => inlinePage(INDEX_HTML.replace('</head>', '<link rel="modulepreload" href="/assets/chunk-c.js"></head>'), read), /still refers to/);
   });
 });
