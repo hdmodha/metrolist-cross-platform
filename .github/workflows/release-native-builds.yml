@@ -15,6 +15,11 @@ on:
         type: boolean
         required: false
         default: true
+      platform:
+        description: "Build only one platform (a test build: nothing is published unless it is 'all')"
+        type: choice
+        options: [all, web, desktop, android, ios]
+        default: all
 
 # Least privilege: the build jobs run package install scripts, so they only get a read token. Only the
 # publish job, which runs no project code, may write. Actions are pinned to a commit: a tag can be moved.
@@ -24,6 +29,7 @@ permissions:
 jobs:
   # 1. Verify Tests, TypeScript & Build Web Production Bundle
   verify-and-bundle-web:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'web'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -90,6 +96,7 @@ jobs:
   #    app for the runner's own architecture (METROLIST_SMOKE_TEST=1) before uploading.
   #    The build jobs do not wait for verify-and-bundle-web (it is the test gate for publishing).
   build-desktop-installers:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'desktop'
     strategy:
       fail-fast: false
       matrix:
@@ -239,6 +246,7 @@ jobs:
   #     same key every release, so updates install over the previous version. Without them it ships a
   #     debug APK (signed with a throw-away key: uninstall the old version before installing it).
   build-mobile-bundles:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -434,6 +442,7 @@ jobs:
   #     paid Apple Developer account. Not a device test: background audio and the lock screen still need
   #     a phone.
   build-ios-app:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios'
     runs-on: macos-latest
     timeout-minutes: 45
     defaults:
@@ -449,6 +458,13 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
+
+      # A report, not a gate: it depends on YouTube and on how it treats the runner's address
+      - name: Which page origins does YouTube's player accept in WebKit?
+        continue-on-error: true
+        timeout-minutes: 8
+        working-directory: native/capacitor-background-playback
+        run: swift ios/Tests/youtube-embed-origins.swift
 
       # CLAUDE.md §5 (lockfile handling): macOS installs without the lockfile, with npm 11
       - name: Install dependencies & build web assets
@@ -552,7 +568,7 @@ jobs:
   # Skipped for a manual run with "publish" unticked (artifacts are still uploaded to the run).
   publish-github-release:
     needs: [verify-and-bundle-web, build-desktop-installers, build-mobile-bundles, build-ios-app]
-    if: github.event_name == 'push' || inputs.publish
+    if: github.event_name == 'push' || (inputs.publish && inputs.platform == 'all')
     permissions:
       contents: write
     runs-on: ubuntu-latest
