@@ -568,6 +568,8 @@ jobs:
           cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/release-mobile/Metrolist-$version-ios-unsigned.ipa" Payload)
           unzip -l "release-mobile/Metrolist-$version-ios-unsigned.ipa" | grep -q 'Payload/App.app/Info.plist'
+          # The update feed for SideStore / AltStore
+          node scripts/ios-source.mjs "$RELEASE_TAG" "release-mobile/Metrolist-$version-ios-unsigned.ipa"
 
       - name: Archive the prepared Xcode project
         run: |
@@ -621,7 +623,7 @@ jobs:
           | **Linux** (Ubuntu, Debian, Mint, …) | `Metrolist-<version>-linux-amd64.deb` (`sudo apt install ./Metrolist-…-linux-amd64.deb`), or `-linux-arm64.deb` on ARM |
           | **Linux** (any distribution) | `Metrolist-<version>-linux-x86_64.AppImage` or `-linux-arm64.AppImage`: make it executable and run it (add `--no-sandbox` if it does not start) |
           | **Android** | `Metrolist-<version>-android.apk` (signed release; the `.aab` is for Google Play), or `-android-debug.apk` when the release is not signed (uninstall the previous version first) |
-          | **iOS / iPadOS** | `Metrolist-<version>-ios-unsigned.ipa`: install with AltStore or Sideloadly, which sign it with your Apple ID (untested on a device) |
+          | **iOS / iPadOS** | Free, with your own Apple ID: follow [the iPhone steps](https://github.com/hdmodha/metrolist-cross-platform#iphone-and-ipad-free-install) (SideStore, `metrolist-ios-source.json`), or install `Metrolist-<version>-ios-unsigned.ipa` with Sideloadly (untested on a real device) |
           | **Web / your own server** | `metrolist-portable-web-and-server.zip`: unzip, run `node dist-server/server.mjs`, open http://localhost:3000 |
 
           Check a download with `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt --ignore-missing`). The Android Studio and Xcode project zips are for building the apps yourself.
