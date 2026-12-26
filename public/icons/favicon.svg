@@ -1,10 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <circle cx="50" cy="50" r="50" fill="#34D399"/>
-  <g fill="#09090B">
-    <rect x="25.5" y="39.5" width="6.5" height="21" rx="3.25"/>
-    <rect x="36" y="30.5" width="6.5" height="39" rx="3.25"/>
-    <rect x="46.5" y="35.5" width="6.5" height="29" rx="3.25"/>
-    <rect x="57" y="26.25" width="6.5" height="47.5" rx="3.25"/>
-    <rect x="67.5" y="37.5" width="6.5" height="25" rx="3.25"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6EF0BE"/><stop offset="1" stop-color="#0D9488"/></linearGradient></defs><rect x="0" y="0" width="1024" height="1024" rx="220" fill="url(#g)"/><g transform="translate(512 512) scale(1.25) translate(-512 -512)"><path d="M408 666V310L568 492L728 310V606" fill="none" stroke="#07110E" stroke-width="92" stroke-linecap="round" stroke-linejoin="round"/><path d="M252.1 710.1A104 80 -18 1 0 449.9 645.9A104 80 -18 1 0 252.1 710.1ZM572.1 650.1A104 80 -18 1 0 769.9 585.9A104 80 -18 1 0 572.1 650.1Z" fill="#07110E"/></g></svg>

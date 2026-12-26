@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * `npm run native:prepare`: finishes the native projects that `npx cap add android|ios` +
- * `npx cap sync` generate (they are not committed), for background play.
+ * `npx cap sync` generate (they are not committed): background play, and Metrolist's icon and launch
+ * screen instead of Capacitor's stock ones.
  *
  * - Android: installs Metrolist's MainActivity (`native/android-app/MainActivity.java`) over the
  *   generated one. It swaps Capacitor's WebView layout for the background-playback plugin's, whose
@@ -10,6 +11,9 @@
  *   a future Capacitor template change, or a hand edit, is never overwritten silently.
  * - iOS: adds `audio` to `UIBackgroundModes` in `ios/App/App/Info.plist` (without it iOS suspends
  *   the app, and its web view, when it leaves the foreground).
+ * - Both: copies the icon and launch-screen files that `npm run icons` drew (`native/android-app/res`,
+ *   `native/ios-app`); on Android the launch theme is pointed at our launch screen. A stock file that is
+ *   no longer where Capacitor's template had it stops the script (the app would show the stock icon).
  *
  * Idempotent: running it again changes nothing. `--check` only verifies (exit 1 if a project is not
  * prepared). Platforms whose project does not exist are skipped; at least one must exist.
@@ -25,6 +29,16 @@ export const MAIN_ACTIVITY_TEMPLATE = 'native/android-app/MainActivity.java';
 export const PREPARED_MARKER = 'com.metrolist.backgroundplayback.R.layout.metrolist_bridge_layout_main';
 export const IOS_INFO_PLIST = 'ios/App/App/Info.plist';
 export const ANDROID_MANIFEST = 'android/app/src/main/AndroidManifest.xml';
+
+export const ANDROID_RES = 'android/app/src/main/res';
+export const ANDROID_RES_SOURCE = 'native/android-app/res';
+export const ANDROID_STYLES = `${ANDROID_RES}/values/styles.xml`;
+const IOS_ASSETS = 'ios/App/App/Assets.xcassets';
+/** iOS: our image -> the images of Capacitor's asset catalogue it replaces. */
+export const IOS_ARTWORK = {
+  'native/ios-app/AppIcon.png': [`${IOS_ASSETS}/AppIcon.appiconset/AppIcon-512@2x.png`],
+  'native/ios-app/Splash.png': ['', '-1', '-2'].map((n) => `${IOS_ASSETS}/Splash.imageset/splash-2732x2732${n}.png`),
+};
 
 /** Line endings and trailing whitespace do not matter when the generated file is compared. */
 export function normalizeSource(text) {
@@ -93,6 +107,20 @@ export function checkAndroidManifest(manifest) {
   }
 }
 
+const STOCK_LAUNCH_BACKGROUND = '<item name="android:background">@drawable/splash</item>';
+const LAUNCH_BACKGROUND =
+  '<item name="android:background">@drawable/metrolist_splash</item>\n' +
+  '        <item name="windowSplashScreenBackground">#09090B</item>';
+
+/** `styles.xml` with our launch screen in the launch theme; the same string when it is already there. */
+export function withLaunchScreen(styles) {
+  if (styles.includes('@drawable/metrolist_splash')) return styles;
+  if (!styles.includes(STOCK_LAUNCH_BACKGROUND)) {
+    throw new Error(`${ANDROID_STYLES} has no ${STOCK_LAUNCH_BACKGROUND}: Capacitor's template changed`);
+  }
+  return styles.replace(STOCK_LAUNCH_BACKGROUND, LAUNCH_BACKGROUND);
+}
+
 const BACKGROUND_MODES_KEY = '<key>UIBackgroundModes</key>';
 
 /**
@@ -127,6 +155,40 @@ export function addBackgroundAudioMode(plist) {
 
 /* ------------------------------------------- CLI -------------------------------------------- */
 
+/** The files under `native/android-app/res`, each with its place in the generated project. */
+function androidArtwork(root) {
+  return fs
+    .readdirSync(path.join(root, ANDROID_RES_SOURCE), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => {
+      const relative = path.relative(path.join(root, ANDROID_RES_SOURCE), path.join(entry.parentPath, entry.name)).split(path.sep).join('/');
+      // Only our own drawables are new files; the launcher icons replace Capacitor's
+      return { source: `${ANDROID_RES_SOURCE}/${relative}`, target: `${ANDROID_RES}/${relative}`, replaces: !entry.name.startsWith('metrolist_') };
+    });
+}
+
+function iosArtwork() {
+  return Object.entries(IOS_ARTWORK).flatMap(([source, targets]) => targets.map((target) => ({ source, target, replaces: true })));
+}
+
+function installArtwork(root, platform, files, check, pending) {
+  let changed = 0;
+  for (const { source, target, replaces } of files) {
+    const from = fs.readFileSync(path.join(root, source));
+    const to = path.join(root, target);
+    const exists = fs.existsSync(to);
+    if (replaces && !exists) throw new Error(`${target} is missing: Capacitor's template changed`);
+    if (exists && fs.readFileSync(to).equals(from)) continue;
+    changed += 1;
+    if (!check) {
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.writeFileSync(to, from);
+    }
+  }
+  if (changed > 0 && check) pending.push(`${platform}: ${changed} icon / launch-screen files are not Metrolist's`);
+  else console.log(`${platform}: ${changed > 0 ? 'installed' : 'has'} Metrolist's icon and launch screen`);
+}
+
 function run(root, { check }) {
   const config = JSON.parse(fs.readFileSync(path.join(root, 'capacitor.config.json'), 'utf8'));
   const appId = config.appId;
@@ -151,6 +213,14 @@ function run(root, { check }) {
       fs.writeFileSync(target, next);
       console.log(`Android: installed ${MAIN_ACTIVITY_TEMPLATE} as ${mainActivityPath(appId)}`);
     }
+    installArtwork(root, 'Android', androidArtwork(root), check, pending);
+    const stylesPath = path.join(root, ANDROID_STYLES);
+    const styles = fs.readFileSync(stylesPath, 'utf8');
+    const nextStyles = withLaunchScreen(styles);
+    if (nextStyles !== styles) {
+      if (check) pending.push(`Android: ${ANDROID_STYLES} still shows Capacitor's launch screen`);
+      else fs.writeFileSync(stylesPath, nextStyles);
+    }
   } else {
     console.log('Android: no android/ project, skipped');
   }
@@ -168,6 +238,7 @@ function run(root, { check }) {
       fs.writeFileSync(plistPath, next);
       console.log(`iOS: added UIBackgroundModes audio to ${IOS_INFO_PLIST}`);
     }
+    installArtwork(root, 'iOS', iosArtwork(), check, pending);
   } else {
     console.log('iOS: no ios/ project, skipped');
   }

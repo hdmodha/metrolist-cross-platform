@@ -1,7 +1,8 @@
 node_modules/
-# electron-builder resources: only the source icon is tracked
+# electron-builder resources: only the icons are tracked
 build/*
 !build/icon.png
+!build/icon-mac.png
 dist/
 coverage/
 .DS_Store

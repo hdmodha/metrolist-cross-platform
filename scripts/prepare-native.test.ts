@@ -6,6 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  ANDROID_RES,
+  ANDROID_RES_SOURCE,
+  ANDROID_STYLES,
+  IOS_ARTWORK,
   PREPARED_MARKER,
   addBackgroundAudioMode,
   capacitorDefaultMainActivity,
@@ -15,6 +19,7 @@ import {
   normalizeSource,
   planMainActivity,
   renderMainActivity,
+  withLaunchScreen,
 } from './prepare-native.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,6 +38,25 @@ const IOS_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 </dict>
 </plist>
 `;
+
+/** The part of Capacitor 6's styles.xml that matters here. */
+const STOCK_STYLES = `<resources>
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@drawable/splash</item>
+    </style>
+</resources>
+`;
+
+describe('Android launch screen', () => {
+  test('the launch theme shows ours instead of the stock one, once', () => {
+    const prepared = withLaunchScreen(STOCK_STYLES);
+    assert.ok(prepared.includes('<item name="android:background">@drawable/metrolist_splash</item>'));
+    assert.ok(prepared.includes('<item name="windowSplashScreenBackground">#09090B</item>'));
+    assert.ok(!prepared.includes('@drawable/splash'));
+    assert.equal(withLaunchScreen(prepared), prepared, 'idempotent');
+    assert.throws(() => withLaunchScreen('<resources/>'), /template changed/);
+  });
+});
 
 describe('Android MainActivity', () => {
   test('Back goes one step back in the page, and at the first entry sends the app to the background', () => {
@@ -123,7 +147,21 @@ describe('the CLI', () => {
     fs.mkdirSync(path.join(dir, 'native/android-app'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'native/android-app/MainActivity.java'), template);
     fs.writeFileSync(path.join(dir, 'capacitor.config.json'), JSON.stringify({ appId: APP_ID }));
+    for (const source of ['native/android-app/res', 'native/ios-app']) fs.cpSync(path.join(root, source), path.join(dir, source), { recursive: true });
     return dir;
+  }
+  const put = (dir: string, file: string, text: string) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  /** The stock icon and launch-screen files `cap add` writes, at their Capacitor 6 paths. */
+  function stockArtwork(dir: string) {
+    put(dir, ANDROID_STYLES, STOCK_STYLES);
+    for (const file of ['ic_launcher', 'ic_launcher_round']) {
+      put(dir, `${ANDROID_RES}/mipmap-anydpi-v26/${file}.xml`, 'stock');
+      for (const density of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) put(dir, `${ANDROID_RES}/mipmap-${density}/${file}.png`, 'stock');
+    }
+    for (const file of Object.values(IOS_ARTWORK).flat()) put(dir, file, 'stock');
   }
   const cli = (dir: string, ...args: string[]) =>
     execFileSync(process.execPath, [path.join(dir, 'scripts/prepare-native.mjs'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -136,15 +174,30 @@ describe('the CLI', () => {
       fs.writeFileSync(path.join(dir, 'android/app/src/main/AndroidManifest.xml'), '<activity android:name=".MainActivity"/>');
       fs.mkdirSync(path.join(dir, 'ios/App/App'), { recursive: true });
       fs.writeFileSync(path.join(dir, 'ios/App/App/Info.plist'), IOS_PLIST);
+      stockArtwork(dir);
 
       assert.throws(() => cli(dir, '--check'), /Not prepared/);
       cli(dir);
       assert.equal(fs.readFileSync(path.join(dir, mainActivityPath(APP_ID)), 'utf8'), template);
       assert.match(fs.readFileSync(path.join(dir, 'ios/App/App/Info.plist'), 'utf8'), /<string>audio<\/string>/);
+      const same = (source: string, target: string) =>
+        assert.ok(fs.readFileSync(path.join(root, source)).equals(fs.readFileSync(path.join(dir, target))), target);
+      for (const file of ['mipmap-anydpi-v26/ic_launcher.xml', 'mipmap-xxhdpi/ic_launcher_round.png', 'drawable/metrolist_splash.xml']) {
+        same(`${ANDROID_RES_SOURCE}/${file}`, `${ANDROID_RES}/${file}`);
+      }
+      for (const [source, targets] of Object.entries(IOS_ARTWORK)) for (const target of targets) same(source, target);
+      assert.match(fs.readFileSync(path.join(dir, ANDROID_STYLES), 'utf8'), /metrolist_splash/);
       const again = cli(dir);
       assert.match(again, /is Metrolist's/);
       assert.match(again, /has UIBackgroundModes audio/);
       cli(dir, '--check');
+
+      // A stock icon that came back (a new `cap add`) is noticed; one that moved stops the script
+      const [iosIcon] = IOS_ARTWORK['native/ios-app/AppIcon.png'];
+      put(dir, iosIcon, 'stock');
+      assert.throws(() => cli(dir, '--check'), /iOS: 1 icon/);
+      fs.rmSync(path.join(dir, iosIcon));
+      assert.throws(() => cli(dir), /template changed/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
