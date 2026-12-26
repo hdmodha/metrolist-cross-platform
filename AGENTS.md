@@ -56,9 +56,9 @@ npm run adblock:rules                      # alias: npm run native:artifacts
 npm run native:prepare                     # Android MainActivity (background-playback WebView), iOS UIBackgroundModes audio
 npm run native:prepare -- --check          # verify only; fails loudly on an unexpected generated MainActivity
 
-# 7. Dependencies: must report 0 vulnerabilities (and the minimatch override must hold)
+# 7. Dependencies: must report 0 vulnerabilities (and the overrides must hold)
 npm audit
-npx -y npm@11.21.1 ls minimatch            # npm 11, as the release jobs use: exit 0, minimatch@11.0.1 "overridden"
+npx -y npm@11.21.1 ls minimatch            # npm 11, as the release jobs use: exit 0, minimatch@11.0.27 "overridden"
 # (not plain `npm ls minimatch` under npm 10: it reports the range-scoped overrides in package.json
 #  as "invalid" and exits 1 although the installed tree is correct; npm 11 understands them)
 

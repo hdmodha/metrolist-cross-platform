@@ -16,8 +16,10 @@ on:
         required: false
         default: true
 
+# Least privilege: the build jobs run package install scripts, so they only get a read token. Only the
+# publish job, which runs no project code, may write. Actions are pinned to a commit: a tag can be moved.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # 1. Verify Tests, TypeScript & Build Web Production Bundle
@@ -25,15 +27,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       - name: Run unit tests & security checks
         run: npm test
@@ -70,7 +74,7 @@ jobs:
           kill "$server_pid" || true
 
       - name: Upload Web & Server Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: metrolist-web-release
           path: metrolist-portable-web-and-server.zip
@@ -102,10 +106,12 @@ jobs:
         shell: bash
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
@@ -220,7 +226,7 @@ jobs:
           dpkg-deb --info release/*-linux-amd64.deb | grep -E 'Package|Version|Architecture'
 
       - name: Upload desktop installer (${{ matrix.platform_name }})
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: metrolist-desktop-${{ matrix.platform_name }}
           path: ${{ matrix.artifact_glob }}
@@ -240,15 +246,17 @@ jobs:
         shell: bash
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
       - name: Setup Java 21 for Android Gradle
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: "temurin"
           java-version: "21"
@@ -263,13 +271,17 @@ jobs:
           npm run build
 
       - name: Cache Gradle downloads
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json', 'native/capacitor-background-playback/android/build.gradle') }}
           restore-keys: gradle-${{ runner.os }}-
+
+      # Its own step: package install scripts never run with the signing secrets in the environment
+      - name: Install Capacitor
+        run: npm install --no-save --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 
       - name: Generate & prepare the Android project, build the APK
         env:
@@ -279,7 +291,6 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap add android
           npx cap sync android
           # Installs Metrolist's MainActivity over the generated one (fails if it is not Capacitor's default)
@@ -341,6 +352,9 @@ jobs:
             echo "SIGNED=true" >> "$GITHUB_ENV"
           else
             echo "No ANDROID_KEYSTORE_BASE64 secret: building the debug APK"
+            # Listeners install this APK, so it must not be debuggable (a debuggable app's data and web view
+            # are open to anyone with USB debugging access to the phone)
+            printf '\nandroid {\n    buildTypes {\n        debug {\n            debuggable false\n        }\n    }\n}\n' >> android/app/build.gradle
             tasks+=(assembleDebug)
             echo "APK=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
             echo "SIGNED=false" >> "$GITHUB_ENV"
@@ -362,7 +376,7 @@ jobs:
           7z a -tzip release-mobile/metrolist-android-studio-project.zip android capacitor.config.json -xr'!build' -xr'!.gradle'
 
       - name: Upload Android Artifacts (APK + Android Studio project)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: metrolist-mobile-native
           path: release-mobile/*
@@ -370,39 +384,41 @@ jobs:
       # After the upload on purpose: the APK can be tried even if a check fails, and the job still fails.
       - name: Verify the APK (background-playback WebView, layout, plugin assets)
         run: |
-          apk="$APK"
+          fail() { echo "APK check failed: $1" >&2; exit 1; }
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          aapt2="$(ls -d "$sdk"/build-tools/*/ | sort -V | tail -1)aapt2"
+          out="$RUNNER_TEMP/apk-check"
+          mkdir -p "$out"
+          # Into files first: `producer | grep -q` can fail under pipefail when grep stops reading early
+          unzip -Z1 "$APK" > "$out/files.txt"
+          unzip -p "$APK" 'classes*.dex' > "$out/classes.dex.bin"
+          "$aapt2" dump resources "$APK" > "$out/resources.txt"
+          "$aapt2" dump badging "$APK" > "$out/badging.txt"
           # The plugin's assets (page-visibility script, ad-block rules)
-          unzip -l "$apk" | grep -q 'assets/metrolist-page-visibility.js'
-          unzip -l "$apk" | grep -q 'assets/metrolist-ad-block-rules.json'
+          grep -qx 'assets/metrolist-page-visibility.js' "$out/files.txt" || fail "the page-visibility script is missing"
+          grep -qx 'assets/metrolist-ad-block-rules.json' "$out/files.txt" || fail "the ad-block rules are missing"
           # The dex files carry the WebView subclass and the app's MainActivity
-          unzip -p "$apk" 'classes*.dex' > "$RUNNER_TEMP/classes.dex.bin"
-          grep -a -q 'Lcom/metrolist/backgroundplayback/BackgroundPlaybackWebView;' "$RUNNER_TEMP/classes.dex.bin"
-          grep -a -q 'Lcom/metrolist/music/MainActivity;' "$RUNNER_TEMP/classes.dex.bin"
-          # The merged layout inflates the subclass with Capacitor's @id/webview
-          layout="$(unzip -Z1 "$apk" | grep -E '^res/layout[^/]*/metrolist_bridge_layout_main\.xml$' | head -1)"
-          test -n "$layout" || { echo "metrolist_bridge_layout_main.xml is not in the APK" >&2; unzip -Z1 "$apk" | grep '^res/layout' | head -50; exit 1; }
-          aapt2="$(ls -d "$sdk"/build-tools/*/ 2>/dev/null | sort -V | tail -1)aapt2"
-          if [ -x "$aapt2" ]; then
-            "$aapt2" dump xmltree --file "$layout" "$apk" | tee "$RUNNER_TEMP/layout.txt"
-            ids="$("$aapt2" dump resources "$apk" | grep -E ' id/webview( |$)' || true)"
-          else
-            analyzer="$sdk/cmdline-tools/latest/bin/apkanalyzer"
-            "$analyzer" resources xml --file "$layout" "$apk" | tee "$RUNNER_TEMP/layout.txt"
-            ids=""
-          fi
-          grep -q 'com.metrolist.backgroundplayback.BackgroundPlaybackWebView' "$RUNNER_TEMP/layout.txt"
-          if grep -q 'com.getcapacitor.CapacitorWebView' "$RUNNER_TEMP/layout.txt"; then
-            echo "the swapped layout still uses CapacitorWebView" >&2
-            exit 1
-          fi
-          # Only one id/webview resource exists, and the layout uses it (when aapt2 printed both)
-          echo "id/webview: $ids"
-          webview_id="$(printf '%s\n' "$ids" | grep -oE '0x7f[0-9a-f]{6}' | head -1)"
-          if [ -n "$webview_id" ]; then
-            test "$(printf '%s\n' "$ids" | grep -c 'id/webview')" -eq 1
-            grep -q -e "=@$webview_id" -e '@id/webview' -e '@+id/webview' "$RUNNER_TEMP/layout.txt" || { echo "the layout's id is not @id/webview ($webview_id)" >&2; exit 1; }
-          fi
+          grep -a -q 'Lcom/metrolist/backgroundplayback/BackgroundPlaybackWebView;' "$out/classes.dex.bin" || fail "BackgroundPlaybackWebView is not in the dex files"
+          grep -a -q 'Lcom/metrolist/music/MainActivity;' "$out/classes.dex.bin" || fail "MainActivity is not in the dex files"
+          # Listeners install this APK: never debuggable
+          if grep -q 'application-debuggable' "$out/badging.txt"; then fail "the APK is debuggable"; fi
+          echo "Not debuggable"
+          # The merged layout inflates the subclass with Capacitor's @id/webview. It is looked up by resource
+          # name: Android shortens the file names (res/aB.xml) in every build that is not debuggable.
+          layout="$(awk '/ layout\/metrolist_bridge_layout_main( |$)/ { found = 1; next }
+            found && match($0, /res\/[^ ]+\.xml/) { print substr($0, RSTART, RLENGTH); exit }' "$out/resources.txt")"
+          [ -n "$layout" ] || fail "layout/metrolist_bridge_layout_main is not in the APK"
+          echo "Layout file: $layout"
+          "$aapt2" dump xmltree --file "$layout" "$APK" > "$out/layout.txt"
+          cat "$out/layout.txt"
+          grep -q 'com.metrolist.backgroundplayback.BackgroundPlaybackWebView' "$out/layout.txt" || fail "the layout does not use BackgroundPlaybackWebView"
+          if grep -q 'com.getcapacitor.CapacitorWebView' "$out/layout.txt"; then fail "the swapped layout still uses CapacitorWebView"; fi
+          # Exactly one id/webview resource exists, and the layout uses it
+          grep -E ' id/webview( |$)' "$out/resources.txt" > "$out/ids.txt" || fail "id/webview is not in the APK"
+          cat "$out/ids.txt"
+          [ "$(wc -l < "$out/ids.txt")" -eq 1 ] || fail "more than one id/webview"
+          webview_id="$(grep -oE '0x7f[0-9a-f]{6}' "$out/ids.txt")" || fail "id/webview has no resource id"
+          grep -q -e "=@$webview_id" -e '@id/webview' "$out/layout.txt" || fail "the layout's id is not @id/webview ($webview_id)"
 
   # 3b. iOS via Capacitor 6 (CocoaPods): compiled for the simulator (proves the Swift plugin compiles
   #     against Capacitor 6, the WebKit content-blocker list compiles, the Swift guard passes the shared
@@ -418,10 +434,12 @@ jobs:
         shell: bash
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
@@ -506,7 +524,7 @@ jobs:
           7z a -tzip release-mobile/metrolist-ios-xcode-project.zip ios capacitor.config.json -xr'!build'
 
       - name: Upload iOS Artifacts (unsigned .ipa + prepared Xcode project)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: metrolist-ios-native
           path: release-mobile/*
@@ -524,10 +542,12 @@ jobs:
   publish-github-release:
     needs: [verify-and-bundle-web, build-desktop-installers, build-mobile-bundles, build-ios-app]
     if: github.event_name == 'push' || inputs.publish
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Download all platform build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: release-assets
           merge-multiple: true
@@ -558,7 +578,7 @@ jobs:
           echo "BODY_PATH=$RUNNER_TEMP/release-body.md" >> "$GITHUB_ENV"
 
       - name: Create GitHub Release & Attach Binaries
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           name: "Metrolist Cross-Platform Release (${{ inputs.release_tag || github.ref_name }})"

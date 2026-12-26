@@ -9,11 +9,12 @@
  *   rejects any request whose `Host` is not `127.0.0.1:<port>` / `localhost:<port>` (DNS rebinding).
  *
  * Security guardrails (CLAUDE.md §5) live here: `express-rate-limit` is mounted globally AND on the
- * `sendFile` SPA fallback, upstream calls use fixed allow-listed URLs with an origin check, and there is
- * no bare `'*'` route (Express 5). This module must not use `import.meta`: it is also bundled to CJS.
+ * `sendFile` SPA fallback, upstream calls use fixed allow-listed URLs with an origin check, there is
+ * no bare `'*'` route (Express 5), no request body is ever parsed (every route is a GET), errors never
+ * carry a stack trace or an upstream message, and the page gets a Content-Security-Policy. This module must not use `import.meta`: it is also bundled to CJS.
  */
 import compression from 'compression';
-import express, { type Express } from 'express';
+import express, { type ErrorRequestHandler, type Express } from 'express';
 import rateLimit from 'express-rate-limit';
 import type http from 'node:http';
 import path from 'node:path';
@@ -64,6 +65,11 @@ export interface MetrolistServerOptions {
   frontend?: FrontendMiddleware;
   /** Requests per IP per minute (default 240). */
   rateLimitPerMinute?: number;
+  /**
+   * Number of reverse proxies in front of the server (default 0: `X-Forwarded-For` is ignored). Without
+   * it every visitor behind a proxy shares one rate limit; set too high, a visitor can forge an address.
+   */
+  trustProxyHops?: number;
   /** Replaces the YouTube Music transport (tests). */
   innerTubeTransport?: InnerTubeTransport;
   /** Replaces the oEmbed request; resolves with the HTTP status (tests). */
@@ -152,6 +158,49 @@ export const oEmbedStatus: OEmbedStatusFetcher = async (url, timeoutMs) => {
   return response.status;
 };
 
+/**
+ * What the page may load. Scripts only from this server and from www.youtube.com (the IFrame Player
+ * API and the widget script it loads), so injected markup cannot run code; frames only from YouTube;
+ * no other site may frame the app (clickjacking). Styles need `'unsafe-inline'` (style attributes).
+ * `connect-src` allows https because a build may use another backend (`VITE_API_BASE_URL`), `img-src`
+ * because covers come from several Google image hosts.
+ */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' https://www.youtube.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' https:",
+  'frame-src https://www.youtube.com https://www.youtube-nocookie.com',
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+/** What an API caller is told when YouTube Music failed; the cause is only logged. */
+const UPSTREAM_ERROR = 'YouTube Music did not answer. Please try again.';
+
+function logUpstreamError(route: string, err: unknown): void {
+  console.warn(`[metrolist] ${route} failed: ${err instanceof Error ? err.message : 'unknown error'}`);
+}
+
+/**
+ * Express's own error page prints the stack trace (with file paths) unless `NODE_ENV=production`, which
+ * neither the portable server nor the desktop app sets. Four parameters: that is how Express knows it.
+ */
+const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, next) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  const raw = (err as { status?: unknown } | null)?.status;
+  const status = typeof raw === 'number' && raw >= 400 && raw < 500 ? raw : 500;
+  if (status === 500) console.error('[metrolist] request failed:', err);
+  res.status(status).json({ error: status === 500 ? 'Internal server error.' : 'Bad request.' });
+};
+
 function resolveHost(mode: ServerMode, host: string | undefined): string {
   if (mode === 'desktop') {
     if (host !== undefined && host !== DESKTOP_HOST) {
@@ -186,6 +235,7 @@ export function createMetrolistApp(options: Omit<MetrolistServerOptions, 'port' 
   const app = express();
 
   app.disable('x-powered-by');
+  if (options.trustProxyHops) app.set('trust proxy', options.trustProxyHops);
 
   if (mode === 'desktop') {
     // DNS-rebinding protection, before anything else answers
@@ -198,13 +248,16 @@ export function createMetrolistApp(options: Omit<MetrolistServerOptions, 'port' 
     });
   }
 
-  app.use(express.json({ limit: '32kb' }));
-
   // Production HTTP security headers
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), compute-pressure=*');
+    res.setHeader('X-Frame-Options', 'DENY');
+    // Not with Vite's dev middlewares: they put an inline script into the page
+    if (!frontend) res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    // Desktop: other sites the listener visits cannot load anything from the loopback server
+    if (mode === 'desktop') res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     next();
   });
 
@@ -290,8 +343,8 @@ export function createMetrolistApp(options: Omit<MetrolistServerOptions, 'port' 
       }
       res.json(payload);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown InnerTube error';
-      res.status(502).json({ error: message });
+      logUpstreamError('search', err);
+      res.status(502).json({ error: UPSTREAM_ERROR });
     }
   });
 
@@ -350,8 +403,8 @@ export function createMetrolistApp(options: Omit<MetrolistServerOptions, 'port' 
       }
       res.json(payload);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Recommendation engine error';
-      res.status(502).json({ error: message });
+      logUpstreamError('recommendations', err);
+      res.status(502).json({ error: UPSTREAM_ERROR });
     }
   });
 
@@ -410,6 +463,8 @@ export function createMetrolistApp(options: Omit<MetrolistServerOptions, 'port' 
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
+
+  app.use(errorHandler);
 
   return app;
 }

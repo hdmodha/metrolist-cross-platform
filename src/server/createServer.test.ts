@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { InnerTubeHttpError, type InnerTubeTransport } from '../utils/metrolistCore';
-import { startMetrolistServer, type MetrolistServerOptions, type RunningMetrolistServer } from './createServer';
+import { CONTENT_SECURITY_POLICY, startMetrolistServer, type MetrolistServerOptions, type RunningMetrolistServer } from './createServer';
 
 interface Reply {
   status: number;
@@ -21,7 +21,7 @@ interface Reply {
 function request(
   port: number,
   urlPath: string,
-  options: { method?: string; host?: string; headers?: Record<string, string> } = {}
+  options: { method?: string; host?: string; headers?: Record<string, string>; body?: string } = {}
 ): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const req = http.request(
@@ -41,7 +41,7 @@ function request(
       }
     );
     req.on('error', reject);
-    req.end();
+    req.end(options.body);
   });
 }
 
@@ -467,4 +467,85 @@ describe('compression and caching', () => {
       }
     });
   }
+});
+
+describe('hardening', () => {
+  const json = { 'Content-Type': 'application/json' };
+
+  test('a request body is never parsed, and counts against the rate limit', async () => {
+    const server = await start({ mode: 'web', rateLimitPerMinute: 2 });
+    try {
+      const post = () => request(server.port, '/api/innertube/search', { method: 'POST', headers: json, body: '{bad' });
+      const statuses = [(await post()).status, (await post()).status, (await post()).status];
+      assert.equal(statuses[2], 429);
+      assert.ok(!statuses.includes(400), 'the malformed JSON was parsed');
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('an unexpected error answers JSON without a stack trace or a path', async () => {
+    const server = await start({
+      mode: 'web',
+      frontend: (_req, _res, next) => next(new Error('secret detail in /home/someone/app')),
+    });
+    try {
+      const reply = await request(server.port, '/boom');
+      assert.equal(reply.status, 500);
+      assert.deepEqual(JSON.parse(reply.body), { error: 'Internal server error.' });
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('an upstream failure does not pass the upstream message on', async () => {
+    const server = await start({
+      mode: 'web',
+      innerTubeTransport: async () => {
+        throw new InnerTubeHttpError(500, 'internal upstream detail');
+      },
+    });
+    try {
+      for (const url of ['/api/innertube/search?q=x', '/api/innertube/recommendations?videoId=dQw4w9WgXcQ']) {
+        const reply = await request(server.port, url);
+        assert.equal(reply.status, 502);
+        assert.ok(!reply.body.includes('upstream detail'), reply.body);
+      }
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('the page has a Content-Security-Policy and cannot be framed', async () => {
+    for (const mode of ['web', 'desktop'] as const) {
+      const server = await start({ mode });
+      try {
+        const { headers } = await request(server.port, '/api/unknown');
+        assert.equal(headers['content-security-policy'], CONTENT_SECURITY_POLICY);
+        assert.equal(headers['x-frame-options'], 'DENY');
+        assert.equal(headers['cross-origin-resource-policy'], mode === 'desktop' ? 'same-origin' : undefined);
+      } finally {
+        await server.close();
+      }
+    }
+    const scripts = CONTENT_SECURITY_POLICY.split('; ').find((d) => d.startsWith('script-src'));
+    assert.equal(scripts, "script-src 'self' https://www.youtube.com");
+  });
+
+  test('X-Forwarded-For counts only when a proxy is configured', async () => {
+    const third = async (trustProxyHops: number) => {
+      const server = await start({ mode: 'web', rateLimitPerMinute: 2, trustProxyHops });
+      try {
+        let status = 0;
+        for (const ip of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) {
+          status = (await request(server.port, '/api/unknown', { headers: { 'X-Forwarded-For': ip } })).status;
+        }
+        return status;
+      } finally {
+        await server.close();
+      }
+    };
+    assert.equal(await third(0), 429); // a made-up address does not escape the limit
+    assert.equal(await third(1), 404); // behind one proxy, every visitor has their own limit
+  });
 });

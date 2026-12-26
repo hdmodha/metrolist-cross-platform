@@ -12,7 +12,7 @@ Download the latest builds from the **[GitHub Releases](../../releases)** page:
 - **Linux**: `Metrolist-<version>-linux-x86_64.AppImage` or `-linux-arm64.AppImage` (any distribution), `Metrolist-<version>-linux-amd64.deb` or `-linux-arm64.deb` (Debian, Ubuntu, Mint, …)
 - **Android**: `Metrolist-<version>-android.apk` (signed release: installs over the previous version) or `Metrolist-<version>-android-debug.apk` (throw-away key: uninstall the previous version first). The `.aab` is for Google Play.
 - **iOS / iPadOS**: `Metrolist-<version>-ios-unsigned.ipa`, unsigned: sideload it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID (untested on a device yet). The prepared Xcode project is `metrolist-ios-xcode-project.zip`; an iOS Home Screen Web App also works.
-- **Portable Web & Server** (any OS with [Node.js](https://nodejs.org) 20.19 or newer): `metrolist-portable-web-and-server.zip`. Unzip it, open a terminal in the folder and run `npm start` (or `node dist-server/server.mjs`), then open http://localhost:3000. No `npm install` is needed: the server is a single bundled file. Set `PORT` to use another port.
+- **Portable Web & Server** (any OS with [Node.js](https://nodejs.org) 20.19 or newer): `metrolist-portable-web-and-server.zip`. Unzip it, open a terminal in the folder and run `npm start` (or `node dist-server/server.mjs`), then open http://localhost:3000. No `npm install` is needed: the server is a single bundled file. Set `PORT` to use another port. Every device on your network can reach it; set `HOST=127.0.0.1` to keep it to your own computer.
 
 The macOS, Windows and Linux apps need no Node.js, terminal or browser: the whole app, including its small server, runs inside them.
 
@@ -183,6 +183,17 @@ npm run check:budget
 # Run the production server (serves dist/ + the API on http://localhost:3000)
 npm start
 ```
+
+Server settings (environment variables, all optional; see `.env.example`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `3000` | Port to listen on |
+| `HOST` | all interfaces (`npm run dev`: this computer only) | IP address to listen on. To open the dev server from a phone on your network: `HOST=0.0.0.0 npm run dev` |
+| `RATE_LIMIT_PER_MINUTE` | `240` | Requests per visitor per minute |
+| `TRUST_PROXY` | none | Number of reverse proxies in front of the server. Set it behind nginx, Cloud Run and the like, or all visitors share one limit; never higher than the real number |
+
+The Docker image (`docker build -t metrolist .`) contains only the built app and the bundled server and does not run as root.
 
 The web server compresses its responses (gzip / brotli) and caches the hashed files under `/assets/` for a year; `index.html` is revalidated on every visit. The desktop app's server is loopback only and does not compress. The app loads its fonts from its own server, not from Google Fonts.
 

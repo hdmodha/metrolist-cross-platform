@@ -6,13 +6,14 @@
  * - `NODE_ENV=production` serves the built `dist/`; otherwise Vite's dev middlewares serve the source
  *   (Vite is imported dynamically, so production never loads it). The bundled
  *   `dist-server/server.mjs` is always production.
- * - `PORT` (default 3000) and `RATE_LIMIT_PER_MINUTE` (default 240).
+ * - `PORT` (default 3000), `HOST` (an IP address; default all interfaces in production, 127.0.0.1 in
+ *   development), `RATE_LIMIT_PER_MINUTE` (default 240) and `TRUST_PROXY` (number of reverse proxies).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startMetrolistServer, type FrontendMiddleware } from './src/server/createServer.ts';
-import { readPort, readRateLimitPerMinute, resolveDistPath } from './src/server/serverConfig.ts';
+import { readHost, readPort, readRateLimitPerMinute, readTrustProxyHops, resolveDistPath } from './src/server/serverConfig.ts';
 
 /** Set to `true` by esbuild for `dist-server/server.mjs` (`npm run build:server`). */
 declare const __METROLIST_BUNDLED_SERVER__: boolean | undefined;
@@ -34,6 +35,8 @@ async function main(): Promise<void> {
   const running = await startMetrolistServer({
     mode: 'web',
     port: readPort(process.env.PORT),
+    host: readHost(process.env.HOST, isProduction),
+    trustProxyHops: readTrustProxyHops(process.env.TRUST_PROXY),
     distPath,
     frontend,
     rateLimitPerMinute: readRateLimitPerMinute(process.env.RATE_LIMIT_PER_MINUTE),

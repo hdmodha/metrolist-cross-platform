@@ -16,6 +16,14 @@ files:
   - package.json
   - "!**/*.map"
 asar: true
+# Electron fuses, set in the packaged binary: without them any program running as the listener could start
+# Metrolist as a plain Node.js (ELECTRON_RUN_AS_NODE, NODE_OPTIONS, --inspect) and act under its name, or
+# swap the app's code for an unpacked folder.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
 npmRebuild: false
 nodeGypRebuild: false
 publish: null
