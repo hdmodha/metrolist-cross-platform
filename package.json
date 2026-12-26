@@ -69,12 +69,12 @@
     "rollup": ">=4.24.0",
     "app-builder-lib": {
       "minimatch@^10.2.5": "11.0.27",
-      "semver": "7.8.6"
+      "semver": "7.8.6",
+      "tar": "8.2.1"
     },
     "@electron/universal": {
       "minimatch@^9.0.3": "11.0.27"
     },
-    "tar": "8.2.1",
     "cross-spawn": "7.1.2"
   }
 }
