@@ -2,7 +2,7 @@
   "name": "metrolist",
   "productName": "Metrolist",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "Ad-free, Spotify-style music player for macOS, Windows, Android, iOS and the web, powered by YouTube Music.",
   "author": "Metrolist contributors",
   "type": "module",

@@ -4,6 +4,7 @@ import { formatRoute } from '../app/router';
 import { FEATURED_ARTISTS } from '../data/browse';
 import type { MetrolistTrack } from '../data/track';
 import { toMetrolistTrack } from '../player/playerCore';
+import { QuickTiles } from '../components/QuickTiles';
 import { Shelf } from '../components/Shelf';
 import { SkeletonCards, SongCards, type ListStatus } from '../components/SongList';
 import { greetingFor } from '../utils/greeting';
@@ -14,11 +15,14 @@ import { usePopularTracks } from './usePopularTracks';
 
 const MAX_SHELF_ITEMS = 12;
 const MAX_ARTISTS = 6;
+/** Tiles in the grid at the top: an even number, so two and four columns fill up. */
+const QUICK_TILES = 8;
 
 interface HomePageProps extends ListStatus {
   activeTrack: MetrolistTrack | null;
   recentTracks: MetrolistTrack[];
   likedTracks: MetrolistTrack[];
+  hasDownloads: boolean;
   recommendations: InnerTubeParsedTrack[];
   isLoadingRecommendations: boolean;
 }
@@ -77,6 +81,7 @@ export const HomePage = React.memo(function HomePage({
   activeTrack,
   recentTracks,
   likedTracks,
+  hasDownloads,
   recommendations,
   isLoadingRecommendations,
   ...status
@@ -91,6 +96,18 @@ export const HomePage = React.memo(function HomePage({
   const shelfSource = activeTrack ? recommendations : popular.tracks;
   const shelfTracks = React.useMemo(() => shelfSource.slice(0, MAX_SHELF_ITEMS).map(toMetrolistTrack), [shelfSource]);
   const shelfLoading = activeTrack ? isLoadingRecommendations && recommendations.length === 0 : popular.loading;
+
+  // The grid shows the collections that hold songs, then the last songs; the shelf goes on from there
+  const hasLiked = likedTracks.length > 0;
+  const collections = React.useMemo(
+    () => [
+      ...(hasLiked ? [{ kind: 'liked' as const, label: 'Liked Songs' }] : []),
+      ...(hasDownloads ? [{ kind: 'downloads' as const, label: 'Downloads' }] : []),
+    ],
+    [hasLiked, hasDownloads]
+  );
+  const quickTracks = recentTracks.slice(0, QUICK_TILES - collections.length);
+  const earlierTracks = recentTracks.slice(quickTracks.length, quickTracks.length + MAX_SHELF_ITEMS);
 
   const artists = React.useMemo(() => {
     const byName = new Map<string, ArtistItem>();
@@ -107,12 +124,22 @@ export const HomePage = React.memo(function HomePage({
   }, [recentTracks, likedTracks]);
 
   return (
-    <div className="space-y-8 short:space-y-6">
-      <h1 className="text-[28px] short:text-2xl lg:text-[32px] font-bold tracking-tight text-white">{greeting}</h1>
+    <div className="page-tint space-y-8 short:space-y-6">
+      <div className="space-y-4 short:space-y-3">
+        <h1 className="text-2xl lg:text-[32px] font-bold tracking-tight text-white">{greeting}</h1>
+        {collections.length + quickTracks.length > 0 && (
+          <section aria-labelledby="home-quick">
+            <h2 id="home-quick" className="sr-only">
+              {quickTracks.length > 0 ? 'Recently played' : 'Your collections'}
+            </h2>
+            <QuickTiles collections={collections} tracks={quickTracks} onPlay={playRecent} {...status} />
+          </section>
+        )}
+      </div>
 
-      {recentTracks.length > 0 && (
-        <Shelf title="Recently played" memoryId="recent">
-          <SongCards tracks={recentTracks.slice(0, MAX_SHELF_ITEMS)} onPlay={playRecent} {...status} />
+      {earlierTracks.length > 0 && (
+        <Shelf title="Jump back in" memoryId="recent">
+          <SongCards tracks={earlierTracks} onPlay={playRecent} {...status} />
         </Shelf>
       )}
 

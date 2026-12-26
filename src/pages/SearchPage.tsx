@@ -1,5 +1,5 @@
 import React from 'react';
-import { CircleAlert, History, Search, SearchX, X } from 'lucide-react';
+import { CircleAlert, History, Music2, Search, SearchX, X } from 'lucide-react';
 import { registerSearchInput } from '../app/navigationMemory';
 import { historyFlags, navigate } from '../app/router';
 import { BROWSE_TILES } from '../data/browse';
@@ -147,9 +147,9 @@ export const SearchPage = React.memo(function SearchPage({ query, ...status }: S
     <div>
       <h1 className="text-[28px] short:text-2xl lg:text-[32px] font-bold tracking-tight text-white mb-4 short:mb-3">Search</h1>
 
-      <div className="sticky top-0 z-20 -mx-[var(--page-px)] px-[var(--page-px)] pt-[env(safe-area-inset-top)] pb-2 bg-[#09090B]">
+      <div className="sticky top-0 z-20 -mx-[var(--page-px)] px-[var(--page-px)] pt-[env(safe-area-inset-top)] pb-2 bg-(--page)">
         <form role="search" action="#" onSubmit={onSubmit} className="relative w-full lg:max-w-xl">
-          <Search className="w-5 h-5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+          <Search className="w-5 h-5 text-zinc-700 lg:text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
@@ -164,7 +164,7 @@ export const SearchPage = React.memo(function SearchPage({ query, ...status }: S
             placeholder="What do you want to listen to?"
             value={text}
             onChange={(e) => onChange(e.target.value)}
-            className="search-input w-full h-12 short:h-10 pl-11 pr-20 rounded-xl bg-white/8 text-white text-base placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            className="search-input w-full h-12 short:h-10 pl-11 pr-20 rounded-md lg:rounded-full bg-white lg:bg-white/10 text-zinc-950 lg:text-white font-medium lg:font-normal text-base placeholder:text-zinc-600 lg:placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
           />
           <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center">
             {text && (
@@ -172,7 +172,7 @@ export const SearchPage = React.memo(function SearchPage({ query, ...status }: S
                 type="button"
                 aria-label="Clear search"
                 onClick={clear}
-                className="tap-target inline-flex items-center justify-center w-10 h-10 rounded-full text-zinc-400 hover:text-white cursor-pointer"
+                className="tap-target inline-flex items-center justify-center w-10 h-10 rounded-full text-zinc-700 lg:text-zinc-400 lg:hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -260,9 +260,12 @@ export const SearchPage = React.memo(function SearchPage({ query, ...status }: S
                   <button
                     type="button"
                     onClick={() => runNow(tile.query)}
-                    className={`relative w-full h-24 short:h-16 lg:h-28 overflow-hidden rounded-xl ${tile.className} p-3 text-left cursor-pointer`}
+                    className={`relative w-full h-24 short:h-16 lg:h-28 flex items-start overflow-hidden rounded-md ${tile.className} p-3 text-left cursor-pointer`}
                   >
                     <span className="relative z-10 text-base lg:text-lg font-bold text-white">{tile.label}</span>
+                    <span aria-hidden="true" className="absolute -right-4 -bottom-2 w-18 h-18 short:w-12 short:h-12 rotate-[25deg] rounded bg-white/20 shadow-lg shadow-black/30 flex items-center justify-center text-white/80">
+                      <Music2 className="w-7 h-7 short:w-5 short:h-5" />
+                    </span>
                   </button>
                 </li>
               ))}

@@ -169,6 +169,7 @@ export default function App() {
           activeTrack={activeTrack}
           recentTracks={recentTracks}
           likedTracks={likedTracks}
+          hasDownloads={downloadedTracks.length > 0}
           recommendations={state.recommendations}
           isLoadingRecommendations={player.isLoadingRecommendations}
           {...status}
@@ -181,13 +182,13 @@ export default function App() {
   return (
     <AppActionsContext.Provider value={appActions}>
       <div
-        className="app-shell min-h-dvh bg-[#09090B] text-zinc-100 selection:bg-emerald-500/30"
+        className="app-shell min-h-dvh bg-(--page) lg:bg-black text-zinc-100 selection:bg-emerald-500/30"
         data-player={activeTrack ? 'on' : 'off'}
       >
         <div inert={nowPlaying.isOpen}>
           <Sidebar route={route} likedCount={likedTracks.length} downloadedCount={downloadedTracks.length} />
 
-          <main className="page lg:ml-64 min-w-0">
+          <main className="page lg:ml-72 min-w-0 lg:min-h-dvh lg:bg-(--page)">
             {/* Keyed by the page: the new one fades in and rises; the wrapper ends with no transform */}
             <div key={route.name} data-page-transition className="page-enter">
               {page}
@@ -196,7 +197,7 @@ export default function App() {
 
           <div
             data-chrome="bottom"
-            className="lg:hidden fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-gradient-to-t from-[#09090B] from-60% to-[#09090B]/85 backdrop-blur-md"
+            className="lg:hidden fixed inset-x-0 bottom-0 z-40 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] bg-gradient-to-t from-(--page) from-60% to-(--page)/85 backdrop-blur-md"
           >
             {activeTrack && (
               <MiniPlayer

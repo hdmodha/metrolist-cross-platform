@@ -15,6 +15,11 @@ on:
         type: boolean
         required: false
         default: true
+      platform:
+        description: "Build only one platform (a test build: nothing is published unless it is 'all')"
+        type: choice
+        options: [all, web, desktop, android, ios]
+        default: all
 
 # Least privilege: the build jobs run package install scripts, so they only get a read token. Only the
 # publish job, which runs no project code, may write. Actions are pinned to a commit: a tag can be moved.
@@ -24,6 +29,7 @@ permissions:
 jobs:
   # 1. Verify Tests, TypeScript & Build Web Production Bundle
   verify-and-bundle-web:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'web'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -45,8 +51,14 @@ jobs:
       - name: Run TypeScript typecheck
         run: npm run lint
 
+      # The version shown in the app comes from the release tag (not committed)
       - name: Build production web bundle
-        run: npm run build
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          node scripts/set-version.mjs "$RELEASE_TAG"
+          npm run build
+          node scripts/set-version.mjs --check "$RELEASE_TAG"
 
       - name: Check bundle size budget
         run: npm run check:budget
@@ -84,6 +96,7 @@ jobs:
   #    app for the runner's own architecture (METROLIST_SMOKE_TEST=1) before uploading.
   #    The build jobs do not wait for verify-and-bundle-web (it is the test gate for publishing).
   build-desktop-installers:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'desktop'
     strategy:
       fail-fast: false
       matrix:
@@ -125,21 +138,14 @@ jobs:
           npx -y npm@11.21.1 install --legacy-peer-deps
           npm ls minimatch
 
-      - name: Set the app version from the release tag (no commit)
+      # The version (app and installer names) comes from the release tag (not committed)
+      - name: Build frontend, server and main process
         env:
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          version="${RELEASE_TAG#v}"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Release tag '$RELEASE_TAG' is not vX.Y.Z" >&2
-            exit 1
-          fi
-          npm version "$version" --no-git-tag-version --allow-same-version
-          echo "Building Metrolist $version"
-
-      - name: Build frontend, server and main process
-        run: |
+          node scripts/set-version.mjs "$RELEASE_TAG"
           npm run build
+          node scripts/set-version.mjs --check "$RELEASE_TAG"
           npm run build:electron
 
       # Real signing is picked up automatically once these repository secrets exist:
@@ -240,6 +246,7 @@ jobs:
   #     same key every release, so updates install over the previous version. Without them it ships a
   #     debug APK (signed with a throw-away key: uninstall the old version before installing it).
   build-mobile-bundles:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -265,10 +272,14 @@ jobs:
       # blocking) is a `file:` devDependency, so this install links it into node_modules/@metrolist/
       # before `cap sync` looks for plugins.
       - name: Install dependencies & build web assets
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           npm ci --legacy-peer-deps
           test -f node_modules/@metrolist/capacitor-background-playback/package.json
+          node scripts/set-version.mjs "$RELEASE_TAG"
           npm run build
+          node scripts/set-version.mjs --check "$RELEASE_TAG"
 
       - name: Cache Gradle downloads
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -431,6 +442,7 @@ jobs:
   #     paid Apple Developer account. Not a device test: background audio and the lock screen still need
   #     a phone.
   build-ios-app:
+    if: github.event_name == 'push' || inputs.platform == 'all' || inputs.platform == 'ios'
     runs-on: macos-latest
     timeout-minutes: 45
     defaults:
@@ -447,13 +459,24 @@ jobs:
         with:
           node-version: 22
 
+      # A report, not a gate: it depends on YouTube and on how it treats the runner's address
+      - name: Which page origins does YouTube's player accept in WebKit?
+        continue-on-error: true
+        timeout-minutes: 8
+        working-directory: native/capacitor-background-playback
+        run: swift ios/Tests/youtube-embed-origins.swift
+
       # CLAUDE.md §5 (lockfile handling): macOS installs without the lockfile, with npm 11
       - name: Install dependencies & build web assets
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           rm -f package-lock.json
           npx -y npm@11.21.1 install --legacy-peer-deps
           test -f node_modules/@metrolist/capacitor-background-playback/package.json
+          node scripts/set-version.mjs "$RELEASE_TAG"
           npm run build
+          node scripts/set-version.mjs --check "$RELEASE_TAG"
 
       - name: Run the shared vectors against the Swift guard
         working-directory: native/capacitor-background-playback
@@ -489,6 +512,30 @@ jobs:
           find "$app" -name 'metrolist-content-blocker.json' | grep -q .
           find "$app" -name 'metrolist-page-visibility.js' | grep -q .
           /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$app/Info.plist" | grep -qx audio
+          test -s "$app/public/metrolist-page.html"
+          echo "SIMULATOR_APP=$app" >> "$GITHUB_ENV"
+
+      # The real app in an iPhone simulator (SimulatorProbe.swift): starts, reloads, searches, plays, goes to
+      # the background. The job fails only on what the app decides itself: whether a song plays also depends
+      # on how YouTube treats the runner's address, so that part is a report.
+      - name: Run the app in the iPhone simulator
+        timeout-minutes: 12
+        run: |
+          device="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$SIMULATOR_APP"
+          SIMCTL_CHILD_METROLIST_PROBE=1 xcrun simctl launch "$device" com.metrolist.music
+          sleep 45
+          # Like pressing Home: another app comes to the front
+          xcrun simctl launch "$device" com.apple.Preferences
+          sleep 22
+          xcrun simctl launch "$device" com.metrolist.music
+          sleep 20
+          probe="$(xcrun simctl get_app_container "$device" com.metrolist.music data)/Documents/metrolist-probe.txt"
+          cat "$probe"
+          grep -q 'START {"origin":"https://localhost","main":true,"nav":true' "$probe" || { echo "The app did not start at https://localhost" >&2; exit 1; }
+          grep -q 'RELOADED {"origin":"https://localhost","main":true,"nav":true' "$probe" || { echo "The app did not survive a reload" >&2; exit 1; }
+          if grep -qE 'error 15[23]|\b153\b' "$probe"; then echo "YouTube refuses the app's page (error 153)" >&2; exit 1; fi
 
       # Release build for devices with signing off; the .app goes into Payload/ and is zipped as an .ipa.
       # Version from the tag (MARKETING_VERSION / CURRENT_PROJECT_VERSION, same numbers as Android).
@@ -521,6 +568,8 @@ jobs:
           cp -R "$app" "$RUNNER_TEMP/ipa/Payload/"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/release-mobile/Metrolist-$version-ios-unsigned.ipa" Payload)
           unzip -l "release-mobile/Metrolist-$version-ios-unsigned.ipa" | grep -q 'Payload/App.app/Info.plist'
+          # The update feed for SideStore / AltStore
+          node scripts/ios-source.mjs "$RELEASE_TAG" "release-mobile/Metrolist-$version-ios-unsigned.ipa"
 
       - name: Archive the prepared Xcode project
         run: |
@@ -545,7 +594,7 @@ jobs:
   # Skipped for a manual run with "publish" unticked (artifacts are still uploaded to the run).
   publish-github-release:
     needs: [verify-and-bundle-web, build-desktop-installers, build-mobile-bundles, build-ios-app]
-    if: github.event_name == 'push' || inputs.publish
+    if: github.event_name == 'push' || (inputs.publish && inputs.platform == 'all')
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -574,7 +623,7 @@ jobs:
           | **Linux** (Ubuntu, Debian, Mint, …) | `Metrolist-<version>-linux-amd64.deb` (`sudo apt install ./Metrolist-…-linux-amd64.deb`), or `-linux-arm64.deb` on ARM |
           | **Linux** (any distribution) | `Metrolist-<version>-linux-x86_64.AppImage` or `-linux-arm64.AppImage`: make it executable and run it (add `--no-sandbox` if it does not start) |
           | **Android** | `Metrolist-<version>-android.apk` (signed release; the `.aab` is for Google Play), or `-android-debug.apk` when the release is not signed (uninstall the previous version first) |
-          | **iOS / iPadOS** | `Metrolist-<version>-ios-unsigned.ipa`: install with AltStore or Sideloadly, which sign it with your Apple ID (untested on a device) |
+          | **iOS / iPadOS** | Free, with your own Apple ID: follow [the iPhone steps](https://github.com/hdmodha/metrolist-cross-platform#iphone-and-ipad-free-install) (SideStore, `metrolist-ios-source.json`), or install `Metrolist-<version>-ios-unsigned.ipa` with Sideloadly (untested on a real device) |
           | **Web / your own server** | `metrolist-portable-web-and-server.zip`: unzip, run `node dist-server/server.mjs`, open http://localhost:3000 |
 
           Check a download with `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt --ignore-missing`). The Android Studio and Xcode project zips are for building the apps yourself.

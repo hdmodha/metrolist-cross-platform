@@ -11,10 +11,28 @@ Download the latest builds from the **[GitHub Releases](../../releases)** page:
 - **Windows** (64-bit Intel / AMD): `Metrolist-<version>-win-x64-setup.exe`; Windows on ARM (Snapdragon): `Metrolist-<version>-win-arm64-setup.exe`
 - **Linux**: `Metrolist-<version>-linux-x86_64.AppImage` or `-linux-arm64.AppImage` (any distribution), `Metrolist-<version>-linux-amd64.deb` or `-linux-arm64.deb` (Debian, Ubuntu, Mint, …)
 - **Android**: `Metrolist-<version>-android.apk` (signed release: installs over the previous version) or `Metrolist-<version>-android-debug.apk` (throw-away key: uninstall the previous version first). The `.aab` is for Google Play.
-- **iOS / iPadOS**: `Metrolist-<version>-ios-unsigned.ipa`, unsigned: sideload it with [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io), which sign it with your own Apple ID (untested on a device yet). The prepared Xcode project is `metrolist-ios-xcode-project.zip`; an iOS Home Screen Web App also works.
+- **iOS / iPadOS**: `Metrolist-<version>-ios-unsigned.ipa`, unsigned, for the [free install](#iphone-and-ipad-free-install) with your own Apple ID (untested on a real device yet). The prepared Xcode project is `metrolist-ios-xcode-project.zip`.
 - **Portable Web & Server** (any OS with [Node.js](https://nodejs.org) 20.19 or newer): `metrolist-portable-web-and-server.zip`. Unzip it, open a terminal in the folder and run `npm start` (or `node dist-server/server.mjs`), then open http://localhost:3000. No `npm install` is needed: the server is a single bundled file. Set `PORT` to use another port. Every device on your network can reach it; set `HOST=127.0.0.1` to keep it to your own computer.
 
 The macOS, Windows and Linux apps need no Node.js, terminal or browser: the whole app, including its small server, runs inside them.
+
+### iPhone and iPad (free install)
+
+Apple allows apps from outside the App Store only when they are signed. [SideStore](https://sidestore.io) does that for free with your own Apple ID, on the phone itself. Everyone who wants the app does this once, on their own phone. You need iOS 15 or newer, a passcode, Wi-Fi, and a Mac, Windows or Linux computer with a cable **for the first installation only**.
+
+1. On the iPhone, install **LocalDevVPN** from the App Store and connect it once.
+2. On the computer, install [iloader](https://iloader.app), connect the iPhone with the cable, sign in with your Apple ID and choose **Install SideStore (Stable)**. (iOS 26.4 or newer: if SideStore later fails with error 27, its documentation says to use the nightly version.)
+3. On the iPhone, open Settings → General → VPN & Device Management and trust your Apple ID; then turn on Settings → Privacy & Security → **Developer Mode** (iOS 16 or newer; the phone restarts).
+4. With LocalDevVPN connected, open SideStore, sign in, and tap the **7 DAYS** counter next to SideStore in **My Apps** once.
+5. In SideStore, add this source, then install Metrolist from it:
+
+   ```
+   https://github.com/hdmodha/metrolist-cross-platform/releases/latest/download/metrolist-ios-source.json
+   ```
+
+New versions then appear in SideStore. SideStore's own steps, with pictures of what can go wrong: [docs.sidestore.io](https://docs.sidestore.io).
+
+What the free way costs you: Apple's free signature lasts **7 days**. SideStore renews it on the phone, on Wi-Fi with LocalDevVPN connected; if it runs out, Metrolist does not open until you renew it there (your library stays). A free Apple ID can have 3 such apps at a time, SideStore included. An iOS update or a reset can make the one-time computer step necessary again.
 
 ### macOS
 
@@ -61,7 +79,7 @@ Uninstalling keeps this folder; delete it to start fresh. The library belongs to
 
 - **Simple, Spotify-style navigation**: Home, Search and Library tabs along the bottom on phones and tablets, a sidebar on desktop. Every page has a real address (`#/search?q=…`, `#/library/liked`, …), so links, reloads and the Back button just work.
 - **Tabs remember where you were**: switching tabs returns to the same search (results shown at once, no new request), the same Library page and the same scroll position, Home's shelves included; Back and reloads restore it too. Tapping the tab you are on goes to its top (Search also focuses the box).
-- **Home**: a greeting, your recently played songs, recommendations based on the last song you played ("Because you listened to …"; "Popular right now" on a fresh install) and artists to explore.
+- **Home**: a greeting, a grid with Liked Songs, Downloads and your last songs one tap away, the songs you played before those ("Jump back in"), recommendations based on the last song you played ("Because you listened to …"; "Popular right now" on a fresh install) and artists to explore.
 - **Search**: live YouTube Music search as you type, recent searches, and a Browse grid of genres and moods.
 - **Library**: Liked Songs and Downloads (newest first, with Play and Shuffle) and your recently played songs.
 - **Mini player → Now Playing**: the playing song is docked above the tabs; tap it for a full-screen player with large artwork, seek bar, shuffle / repeat, the "⋮" menu and the Up next queue (reorder, remove, clear). Close it with the chevron, Escape, Back or a swipe down.
@@ -124,7 +142,7 @@ Building it yourself: the generated Android project needs Metrolist's `MainActiv
 
 ### iOS: background play (untested on a device)
 
-The iOS app has the same plugin, written for iOS: the app declares background audio (`UIBackgroundModes: audio`, added by `npm run native:prepare`), activates a playback audio session at the first play, shows the song on the lock screen and in Control Center (title, artist, album, cover, position) with play / pause / next / previous / seek, pauses when headphones are unplugged, runs the same visibility script in YouTube's frames, blocks ads with a WebKit content-blocker list, and resumes once if iOS pauses the player right after the app leaves the foreground (never after a pause you asked for, or a phone call). CI compiles it for the iOS Simulator; it has **not been run on an iPhone** yet. Things that may still not work on a device: WebKit may keep pausing video players in the background, and YouTube may refuse to play inside the app's `capacitor://` page.
+The iOS app has the same plugin, written for iOS: the app declares background audio (`UIBackgroundModes: audio`, added by `npm run native:prepare`), activates a playback audio session at the first play, shows the song on the lock screen and in Control Center (title, artist, album, cover, position) with play / pause / next / previous / seek, pauses when headphones are unplugged, runs the same visibility script in YouTube's frames, blocks ads with a WebKit content-blocker list, and resumes once if iOS pauses the player right after the app leaves the foreground (never after a pause you asked for, or a phone call). CI compiles it for the iOS Simulator; it has **not been run on an iPhone** yet. Things that may still not work on a device: WebKit may keep pausing video players in the background.
 
 **What to check on an iPhone:** play, press Home / lock the phone: does the music continue to the next song? Do the lock screen and Control Center show the song and control it? Do AirPods / headset buttons work? Does a phone call pause it, and does it stay paused afterwards until you press play? Then send the debug log.
 

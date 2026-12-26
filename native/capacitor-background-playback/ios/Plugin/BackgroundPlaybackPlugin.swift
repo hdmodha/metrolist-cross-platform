@@ -15,9 +15,10 @@ import WebKit
 /// - Ad / tracking requests are blocked by a WebKit content-rule list generated from
 ///   `src/shared/adBlock.ts` (`metrolist-content-blocker.json`, see `webkitContentBlocker.ts` for the
 ///   documented differences).
+/// - The app's page gets the address `https://localhost`, without which YouTube plays nothing: `AppPage`.
 ///
-/// Playback itself stays in YouTube's official IFrame player. Untested on a device: CI compiles it
-/// for the simulator only.
+/// Playback itself stays in YouTube's official IFrame player. Untested on a device: CI runs it in the
+/// simulator only (`SimulatorProbe`).
 @objc(BackgroundPlaybackPlugin)
 public class BackgroundPlaybackPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "BackgroundPlaybackPlugin"
@@ -32,6 +33,10 @@ public class BackgroundPlaybackPlugin: CAPPlugin, CAPBridgedPlugin {
     private static let resourceBundleName = "MetrolistBackgroundPlayback"
     private static let contentRuleListId = "MetrolistAdBlock"
     private var controller: NowPlayingController?
+    private var appPage: AppPage?
+    #if targetEnvironment(simulator)
+    private var probe: SimulatorProbe?
+    #endif
 
     override public func load() {
         let controller = NowPlayingController()
@@ -46,7 +51,16 @@ public class BackgroundPlaybackPlugin: CAPPlugin, CAPBridgedPlugin {
         self.controller = controller
         installVisibilityOverride()
         installContentBlocker()
+        appPage = AppPage(webView: webView, localScheme: bridge?.config.localURL.scheme ?? "capacitor")
+        #if targetEnvironment(simulator)
+        probe = SimulatorProbe(webView: webView, snapshot: { controller.snapshot })
+        #endif
         MetrolistLog.info("Background playback plugin loaded (iOS)")
+    }
+
+    /// Capacitor asks every plugin about each navigation, the first load of the app included.
+    override public func shouldOverrideLoad(_ navigationAction: WKNavigationAction) -> NSNumber? {
+        return appPage?.shouldOverride(navigationAction)
     }
 
     /* -------------------------------------- page -> native -------------------------------------- */

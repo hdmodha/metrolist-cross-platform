@@ -45,10 +45,10 @@ export const PlayerBar = React.memo(function PlayerBar(props: PlayerBarProps) {
     <footer
       aria-label="Player"
       data-chrome="bottom"
-      className="enter-up hidden lg:grid fixed inset-x-0 bottom-0 z-40 h-[calc(var(--bar-h)+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] grid-cols-[minmax(0,1fr)_minmax(0,40rem)_minmax(0,1fr)] items-center gap-6 bg-(--surface-solid)"
+      className="enter-up hidden lg:grid fixed inset-x-0 bottom-0 z-40 h-[calc(var(--bar-h)+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] grid-cols-[minmax(0,1fr)_minmax(0,40rem)_minmax(0,1fr)] items-center gap-6 bg-black"
     >
       <div className="flex items-center gap-3 min-w-0">
-        <Artwork src={track.coverUrl} eager className="w-14 h-14 rounded-lg shrink-0" />
+        <Artwork src={track.coverUrl} eager className="w-14 h-14 rounded shrink-0" />
         <div className="min-w-0">
           <div data-current-title className="truncate text-sm font-semibold text-white">
             <span key={track.id} className="fade-in">

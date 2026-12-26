@@ -41,6 +41,7 @@
   /* Surfaces: the page, a surface (cards, rows on hover, fields) and a raised one (sheets, menus); the solid pair is for overlays */
   --surface: rgb(255 255 255 / 0.05);
   --raised: rgb(255 255 255 / 0.08);
+  --page: #09090b; /* the page itself; desktop: a lighter panel on black */
   --surface-solid: #151517;
   --raised-solid: #1d1d1f;
 }
@@ -48,6 +49,12 @@
 @supports (transition-timing-function: linear(0, 1)) {
   :root {
     --ease-spring: linear(0, 0.18 7%, 0.62 15%, 0.93 24%, 1.06 33%, 1.07 40%, 1.03 52%, 0.995 66%, 1);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --page: #121214;
   }
 }
 
@@ -127,6 +134,21 @@ body {
     padding-top: max(0.75rem, env(safe-area-inset-top));
     padding-bottom: calc(var(--chrome-bottom) + 1rem);
   }
+}
+
+/* A soft colour behind the top of a page; scrolls away with the page, never catches taps */
+.page-tint {
+  position: relative;
+  isolation: isolate;
+}
+.page-tint::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * max(1.5rem, env(safe-area-inset-top))) calc(-1 * max(var(--page-px), env(safe-area-inset-right))) auto calc(-1 * max(var(--page-px), env(safe-area-inset-left)));
+  height: 20rem;
+  background: linear-gradient(to bottom, rgb(6 78 59 / 0.55), transparent);
+  pointer-events: none;
 }
 
 /* Horizontal shelves scroll without showing a scrollbar */
@@ -396,7 +418,23 @@ body {
   object-fit: cover;
   filter: blur(6px);
   transform: scale(26);
-  opacity: 0.5;
+  opacity: 0.8;
+}
+/* The mini player's version: a dimmed, blurred cover behind the song */
+.mini-ambient {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  opacity: 0.4;
+  pointer-events: none;
+}
+.mini-ambient > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(20px);
+  transform: scale(1.4);
 }
 
 /* Cover art: a placeholder box; the image fades in over it once it has loaded (cached ones are shown at once) */
