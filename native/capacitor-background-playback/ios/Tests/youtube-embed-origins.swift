@@ -1,14 +1,30 @@
 // Which page origins does YouTube's embedded player accept in WebKit? YouTube refuses to play (error 153)
 // when the embedding page sends no HTTP Referer, and pages on a custom scheme (Capacitor's
-// capacitor://localhost) send none. Loads the IFrame player from several origins and prints what it says.
+// capacitor://localhost) send none. Loads the IFrame player from several origins and prints what it says, the
+// text of the player's own error screen included: a refusal of the machine's address ("confirm you're not a
+// bot") arrives as the same error 150 as a song whose owner forbids embedding. "W" opens the video on
+// youtube.com itself, for comparison.
 // Needs the network and YouTube, so it reports and never decides a build. CI (macOS):
 //   swift ios/Tests/youtube-embed-origins.swift
 import AppKit
 import WebKit
 
 let port = 47931
-let seconds = 25.0
-let videos = ["M7lc1UVf-VE", "dQw4w9WgXcQ"]
+let seconds = 14.0
+// YouTube's own demo video (embeddable everywhere), and two songs
+let videos = ["M7lc1UVf-VE", "dQw4w9WgXcQ", "lYBUbBu4W08"]
+let readScreen = """
+if (location.hostname.endsWith('youtube.com')) {
+  let last = '';
+  setInterval(() => {
+    const e = document.querySelector('.ytp-error, yt-playability-error-supported-renderers, #error-screen');
+    const v = document.querySelector('video');
+    const now = (e && e.innerText.trim() ? 'SCREEN "' + e.innerText.trim().replace(/\\s+/g, ' ').slice(0, 220) + '"' : '')
+      + (v && v.currentTime > 0 ? ' video plays, ' + v.videoWidth + 'x' + v.videoHeight : '');
+    if (now && now !== last) { last = now; webkit.messageHandlers.log.postMessage(now); }
+  }, 1000);
+}
+"""
 
 func html(_ video: String, _ extraVars: String) -> String {
     return """
@@ -56,6 +72,7 @@ func run(_ name: String, _ page: String, load: (WKWebView) -> Void) {
     config.mediaTypesRequiringUserActionForPlayback = []
     config.setURLSchemeHandler(probe, forURLScheme: "capacitor")
     config.userContentController.add(probe, name: "log")
+    config.userContentController.addUserScript(WKUserScript(source: readScreen, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled], backing: .buffered, defer: false)
     let webView = WKWebView(frame: window.contentView!.bounds, configuration: config)
     window.contentView!.addSubview(webView)
@@ -77,13 +94,12 @@ server.standardOutput = FileHandle.nullDevice
 try! server.run()
 RunLoop.main.run(until: Date().addingTimeInterval(2))
 
+run("A capacitor://localhost", html(videos[0], "{}")) { $0.load(URLRequest(url: URL(string: "capacitor://localhost/")!)) }
 for video in videos {
-    run("A capacitor://localhost \(video)", html(video, "{}")) { $0.load(URLRequest(url: URL(string: "capacitor://localhost/")!)) }
-    run("B capacitor + widget_referrer \(video)", html(video, "{ origin: 'https://com.metrolist.music', widget_referrer: 'https://com.metrolist.music' }")) {
-        $0.load(URLRequest(url: URL(string: "capacitor://localhost/")!))
-    }
     try! html(video, "{ origin: location.origin }").write(to: directory.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
     run("C http://localhost server \(video)", "") { $0.load(URLRequest(url: URL(string: "http://localhost:\(port)/")!)) }
     run("D baseURL https://localhost \(video)", "") { $0.loadHTMLString(html(video, "{ origin: location.origin }"), baseURL: URL(string: "https://localhost/")!) }
+    run("E baseURL https://com.metrolist.music \(video)", "") { $0.loadHTMLString(html(video, "{ origin: location.origin }"), baseURL: URL(string: "https://com.metrolist.music/")!) }
+    run("W youtube.com \(video)", "") { $0.load(URLRequest(url: URL(string: "https://www.youtube.com/watch?v=\(video)")!)) }
 }
 server.terminate()
